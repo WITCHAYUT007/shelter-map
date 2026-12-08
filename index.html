@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060a14">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>ที่หลบภัยของพ่อ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{--bg:#060a14;--panel:rgba(11,17,32,.96);--solid:#0b1120;--line:#334155;--ink:#fff;--soft:#a8b5c8;--green:#10b981;--green-d:#047857;--blue:#2563eb;--red:#dc2626;--amber:#fbbf24;--card-h:180px;--top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans Thai",Thonburi,system-ui,sans-serif;font-size:16px;line-height:1.45}
+#map{position:fixed;inset:0;background:#1e293b}
+button,input,select{font:inherit;color:inherit}
+button,.btn{cursor:pointer;border:1px solid var(--line);background:#1e293b;border-radius:14px;padding:10px 12px;font-weight:700;color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:44px}
+button:active,.btn:active{transform:scale(.97)}
+.blue{background:var(--blue);border-color:#60a5fa}
+.green{background:var(--green-d);border-color:#34d399}
+.red{background:var(--red);border-color:#fca5a5}
+.glass{background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+[hidden]{display:none!important}
+.soft{color:var(--soft);font-size:14px}
+.warn{background:#4a3800;color:#ffe9b3;border:1px solid #a16207;border-radius:12px;padding:8px 10px;margin-top:8px;font-weight:600;font-size:15px}
+.he{unicode-bidi:plaintext;direction:rtl;text-align:right}
+
+header{position:fixed;top:calc(10px + var(--top));left:10px;right:10px;z-index:1100;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+header>*{pointer-events:auto}
+#menuBtn{width:52px;height:52px;flex-direction:column;gap:6px;padding:0}
+#menuBtn span{width:22px;height:3px;border-radius:3px;background:#fff}
+#menuBtn span:nth-child(odd){background:var(--green)}
+.topRight{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#gpsPill{justify-content:flex-start;text-align:left;line-height:1.25;max-width:calc(100vw - 90px)}
+#gpsDot{width:11px;height:11px;border-radius:99px;background:var(--amber);flex:none}
+#gpsTitle{font-size:14px}
+#gpsSub{font-size:12px;color:var(--soft);font-weight:500}
+.layers{display:flex;gap:4px;padding:4px;border-radius:14px}
+.layers button{min-height:34px;padding:4px 10px;font-size:13px;border:0;background:transparent;border-radius:10px}
+.layers button[aria-pressed="true"]{background:var(--green);color:#052e1f}
+
+.fabs{position:fixed;right:10px;bottom:calc(var(--card-h) + 20px);z-index:1000;display:flex;flex-direction:column;gap:8px}
+.fabs button{width:48px;height:48px;padding:0;font-size:22px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+
+#card{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:1050;max-width:640px;margin:0 auto;border-radius:22px;padding:12px;max-height:56vh;overflow-y:auto}
+.badge{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:99px;border:1px solid var(--line);background:#1e293b;margin:0 4px 4px 0}
+.badge.g{background:rgba(16,185,129,.18);border-color:#10b981;color:#6ee7b7}
+.cardTop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+#cName{margin:2px 0;font-size:17px;font-weight:800;overflow-wrap:anywhere}
+.distBox{flex:none;text-align:right;background:var(--bg);border:1px solid #1e293b;border-radius:16px;padding:6px 12px}
+#cDist{font-size:24px;font-weight:800;color:#34d399;line-height:1.2}
+#cWalk{font-size:12px;color:var(--soft)}
+.routeBar{background:var(--bg);border:1px solid #1e293b;border-radius:14px;padding:8px 10px;margin-top:8px;font-size:14px}
+.routeBar button{min-height:32px;padding:2px 10px;font-size:13px;margin-top:6px}
+#steps{margin:8px 0 0;padding-left:22px;max-height:120px;overflow-y:auto}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.three>*{font-size:13px;padding:6px}
+.disabled{opacity:.4;pointer-events:none}
+
+#backdrop{position:fixed;inset:0;z-index:1200;background:rgba(2,6,23,.65)}
+#drawer{position:fixed;top:0;bottom:0;left:0;z-index:1300;width:92vw;max-width:440px;background:var(--solid);border-right:1px solid #1e293b;display:flex;flex-direction:column;transform:translateX(-105%);visibility:hidden;transition:transform .25s,visibility .25s}
+#drawer.open{transform:none;visibility:visible}
+.drawerHead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(12px + var(--top)) 14px 12px;background:var(--bg)}
+.drawerHead h2{margin:0;font-size:18px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;background:var(--bg);border-bottom:1px solid #1e293b}
+.tabs button{padding:6px 2px;font-size:13px;border:0;background:transparent;flex-direction:column;gap:0}
+.tabs button[aria-selected="true"]{background:var(--green);color:#052e1f}
+.panel{flex:1;overflow-y:auto;padding:14px 14px calc(24px + env(safe-area-inset-bottom,0px))}
+.box{background:var(--bg);border:1px solid #1e293b;border-radius:16px;padding:12px;margin-bottom:10px}
+.box h3{margin:0 0 6px;font-size:16px}
+.filters{display:flex;gap:6px;margin-bottom:10px}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0;width:100%}
+label{display:block;margin-bottom:8px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.item>div{min-width:0}
+.item b{overflow-wrap:anywhere}
+.full{width:100%;margin-top:8px}
+.panel ol,.panel ul{margin:6px 0;padding-left:20px}
+.panel li{margin-bottom:6px}
+.hebig{font-size:26px;font-weight:800;direction:rtl;text-align:center;margin:4px 0}
+.check{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
+.check input{width:22px;height:22px;flex:none}
+#bar{height:8px;border-radius:99px;background:var(--green);width:0}
+
+#modal{position:fixed;inset:0;z-index:1400;background:rgba(2,6,23,.75);display:flex;align-items:center;justify-content:center;padding:16px}
+#modal>div{width:100%;max-width:420px;border-radius:22px;padding:18px}
+#modal h3{margin:0 0 8px}
+#drill{position:fixed;top:0;left:0;right:0;z-index:1500;padding:calc(10px + var(--top)) 12px 10px;background:var(--red);display:flex;justify-content:space-between;align-items:center;gap:10px;animation:flash 1s infinite}
+@keyframes flash{50%{background:#7f1d1d}}
+@media (prefers-reduced-motion:reduce){#drill{animation:none}}
+#count{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:16px;right:16px;top:calc(130px + var(--top));z-index:1600;max-width:420px;margin:0 auto;border-radius:14px;padding:10px 14px;text-align:center;font-weight:700}
+
+.pin{width:30px;height:30px;border-radius:99px;background:#059669;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-size:13px}
+.pin.alt{background:#64748b}
+.pin.mine{background:#d97706}
+.pin.sel{background:#dc2626;transform:scale(1.3)}
+.me{width:22px;height:22px;border-radius:99px;background:#2563eb;border:4px solid #fff;box-shadow:0 0 0 8px rgba(37,99,235,.25)}
+.leaflet-bottom{bottom:calc(var(--card-h) + 14px)}
+.leaflet-control-attribution{font-size:10px}
+@media (max-height:700px){#zoomIn,#zoomOut{display:none}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header>
+  <button id="menuBtn" class="glass" aria-label="เปิดเมนู"><span></span><span></span><span></span></button>
+  <div class="topRight">
+    <button id="gpsPill" class="glass">
+      <span id="gpsDot"></span>
+      <span><span id="gpsTitle">รอสัญญาณ GPS</span><br><span id="gpsSub">แตะเพื่อเปิดตำแหน่ง</span></span>
+    </button>
+    <div class="layers glass">
+      <button id="layerStreet" aria-pressed="true">แผนที่ถนน</button>
+      <button id="layerSat" aria-pressed="false">ภาพดาวเทียม</button>
+    </div>
+  </div>
+</header>
+
+<div class="fabs">
+  <button id="recenter" class="blue" aria-label="ตำแหน่งของฉัน">◎</button>
+  <button id="nearestBtn" class="green" aria-label="ไปจุดใกล้สุด">➤</button>
+  <button id="zoomIn" class="glass" aria-label="ซูมเข้า">+</button>
+  <button id="zoomOut" class="glass" aria-label="ซูมออก">−</button>
+</div>
+
+<section id="card" class="glass" aria-live="polite">
+  <div class="cardTop">
+    <div style="min-width:0">
+      <div id="cBadges"></div>
+      <h2 id="cName"></h2>
+      <div id="cAddr" class="soft he"></div>
+    </div>
+    <div class="distBox" id="cDistBox" hidden><div id="cDist"></div><div id="cWalk"></div></div>
+  </div>
+  <div id="cWarn" class="warn" hidden></div>
+  <button id="cEnable" class="blue full">เปิดตำแหน่งปัจจุบัน</button>
+  <div id="cRoute" class="routeBar" hidden>
+    <div id="routeText"></div>
+    <button id="stepsBtn" hidden>ดูขั้นตอนเลี้ยว</button>
+    <ol id="steps" hidden></ol>
+  </div>
+  <div class="three" id="cNav" hidden>
+    <button id="reroute" class="blue">คำนวณใหม่</button>
+    <a id="gmaps" class="btn" target="_blank" rel="noopener">Google Maps</a>
+    <a id="waze" class="btn" target="_blank" rel="noopener">Waze (รถ)</a>
+  </div>
+</section>
+
+<div id="backdrop" hidden></div>
+<aside id="drawer" aria-label="เมนู">
+  <div class="drawerHead">
+    <h2>ที่หลบภัยของพ่อ</h2>
+    <button id="closeDrawer" aria-label="ปิดเมนู">✕</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="list" aria-selected="true"><span>🛡</span>ที่หลบภัย</button>
+    <button role="tab" data-tab="drill" aria-selected="false"><span>🚨</span>ซ้อมไซเรน</button>
+    <button role="tab" data-tab="add" aria-selected="false"><span>➕</span>เพิ่มพิกัด</button>
+    <button role="tab" data-tab="guide" aria-selected="false"><span>📖</span>คู่มือ/โทร</button>
+  </div>
+
+  <div class="panel" id="tab-list">
+    <div class="box">
+      <b id="dataCount"></b>
+      <div class="soft">ข้อมูลสาธารณะ ยังไม่ได้ตรวจสถานที่จริง และไม่รู้ว่าตอนนี้ประตูเปิดหรือล็อก</div>
+      <div class="soft" id="offlineReady" hidden>✓ เก็บข้อมูลไว้ในเครื่องแล้ว</div>
+    </div>
+    <div class="filters">
+      <input id="search" type="search" placeholder="ค้นหาถนน / ชื่อ">
+      <select id="city" aria-label="เลือกเมือง"></select>
+    </div>
+    <div id="list"></div>
+  </div>
+
+  <div class="panel" id="tab-drill" hidden>
+    <div class="box">
+      <h3>ซ้อมหลบภัย (ไม่ใช่การเตือนจริง)</h3>
+      <p class="soft">เว็บนี้ไม่รับสัญญาณเตือนภัย ของจริงต้องใช้แอป Home Front Command ดูในแอปว่าพื้นที่ของพ่อมีเวลากี่วินาที</p>
+      <label>เวลาเข้าที่กำบัง
+        <select id="seconds">
+          <option value="15">15 วินาที</option>
+          <option value="30">30 วินาที</option>
+          <option value="45">45 วินาที</option>
+          <option value="60">60 วินาที</option>
+          <option value="90" selected>90 วินาที</option>
+        </select>
+      </label>
+      <button id="drillStart" class="red full">เริ่มซ้อม</button>
+    </div>
+  </div>
+
+  <div class="panel" id="tab-add" hidden>
+    <form class="box" id="addForm">
+      <h3>บันทึกจุดหลบภัยของพ่อ</h3>
+      <p class="soft">ตอนที่ปลอดภัย ไปยืนหน้าห้องหลบภัย แล้วกดใช้พิกัดปัจจุบัน</p>
+      <label>ชื่อ<input id="newName" required maxlength="40" placeholder="เช่น ที่พัก หรือ ที่ทำงาน"></label>
+      <button type="button" id="fillGps" class="blue full">ใช้พิกัดปัจจุบันของฉัน</button>
+      <label>ละติจูด<input id="newLat" type="number" step="any" required></label>
+      <label>ลองจิจูด<input id="newLng" type="number" step="any" required></label>
+      <button type="submit" class="green full">บันทึก</button>
+    </form>
+    <div id="mine"></div>
+  </div>
+
+  <div class="panel" id="tab-guide" hidden>
+    <div class="box"><h3>โทรขอความช่วยเหลือ</h3>
+      <a class="btn blue full" href="tel:101">รถพยาบาล 101</a>
+      <a class="btn blue full" href="tel:100">ตำรวจ 100</a>
+      <a class="btn blue full" href="tel:102">ดับเพลิง 102</a>
+      <a class="btn blue full" href="tel:104">แนวหลัง (Home Front) 104</a>
+      <a class="btn full" href="tel:+972546368150">สถานทูตไทย กงสุล 054-636-8150</a>
+      <a class="btn full" href="tel:+972544693476">สถานทูตไทย แรงงาน 054-469-3476</a>
+    </div>
+    <div class="box"><h3>เมื่อไซเรนดัง: อยู่ในอาคาร</h3>
+      <ol>
+        <li>เข้าห้องนิรภัย หรือที่หลบภัย ปิดประตูและหน้าต่าง</li>
+        <li>ถ้าไม่มี ให้ไปบันไดด้านในอาคาร (ไม่ใช่ชั้นบนสุด ไม่ใช้ลิฟต์)</li>
+        <li>หรือไปห้องด้านใน เลือกห้องที่ผนังติดกับข้างนอกน้อยที่สุด และหน้าต่างน้อยที่สุด ไม่มีกระเบื้องหรือกระจกบนผนัง นั่งต่ำกว่าหน้าต่าง</li>
+      </ol>
+      <h3>อยู่กลางแจ้ง หรือในสวนไร่</h3>
+      <ol><li>ถ้ามีอาคารหรือที่หลบภัยที่ไปทัน ให้เข้าไป</li><li>ถ้าไม่มี นอนคว่ำราบกับพื้น เอามือกุมหัว</li></ol>
+      <h3>อยู่ในรถ</h3>
+      <ol><li>จอดข้างทาง ลงจากรถ เข้าอาคารหรือที่หลบภัย</li><li>ถ้าไม่มี นอนราบกับพื้น เอามือกุมหัว</li><li>ถ้าลงจากรถไม่ได้ จอด ก้มต่ำกว่าหน้าต่าง เอามือกุมหัว</li></ol>
+      <div class="warn">รอจนแอปหรือประกาศของ Home Front Command บอกว่าออกได้ และรออย่างน้อย 10 นาที</div>
+      <p class="soft">ที่พักแบบตู้คอนเทนเนอร์หรือบ้านเบา ๆ อาจกันจรวดไม่ได้ ถามนายจ้างไว้ก่อนว่าต้องไปหลบที่ไหน</p>
+    </div>
+    <div class="box"><h3>ให้คนอิสราเอลดู</h3>
+      <div>ที่หลบภัยใกล้ที่สุดอยู่ไหน</div><div class="hebig" lang="he">איפה המקלט הקרוב?</div>
+      <div>ผมมาจากประเทศไทย ผมต้องการความช่วยเหลือ</div><div class="hebig" lang="he">אני מתאילנד, אני צריך עזרה</div>
+      <ul><li><b lang="he">מקלט</b> (มิกลัต) ที่หลบภัย</li><li><b lang="he">ממ"ד</b> (มามัด) ห้องนิรภัย</li><li><b lang="he">מיגונית</b> (มิกูนิต) ตู้คอนกรีตหลบภัย</li></ul>
+    </div>
+    <div class="box"><h3>กระเป๋าฉุกเฉิน <span id="bagPct" class="soft"></span></h3>
+      <div style="background:#1e293b;border-radius:99px"><div id="bar"></div></div>
+      <div id="bag"></div>
+    </div>
+    <div class="box"><h3>ตั้งค่าครั้งแรก</h3>
+      <ol>
+        <li>เปิดด้วย Safari (iPhone) หรือ Chrome (Android) ไม่ใช่ใน LINE</li>
+        <li>iPhone: ปุ่มแชร์ → "เพิ่มไปยังหน้าจอโฮม"<br>Android: เมนู ⋮ → "เพิ่มลงในหน้าจอหลัก"</li>
+        <li>เปิดจากไอคอนใหม่ แล้วอนุญาตให้ใช้ตำแหน่ง</li>
+        <li>บันทึกที่หลบภัยของที่พักและที่ทำงานในแท็บ "เพิ่มพิกัด"</li>
+        <li>ดาวน์โหลดแอป Home Front Command ไว้รับเสียงเตือน</li>
+      </ol>
+    </div>
+    <p class="soft"><b>ไม่ใช่เว็บของทางการ</b> ข้อมูลอาจไม่ครบ ผิดที่ หรือประตูล็อก<br>
+      ข้อมูล: Shelter Now (MIT), © ผู้ร่วมสร้าง OpenStreetMap (ODbL), ข้อมูลเปิดของเทศบาลและองค์กรในอิสราเอล จัดทำ 8 ธ.ค. 2569<br>
+      เส้นทาง: routing.openstreetmap.de (FOSSGIS) · <a style="color:#93c5fd" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">แจ้งแก้แผนที่</a></p>
+  </div>
+</aside>
+
+<div id="modal">
+  <div class="glass">
+    <h3>เปิดตำแหน่งปัจจุบัน</h3>
+    <p id="modalText">กดปุ่มด้านล่าง แล้วเลือก "อนุญาต" เพื่อหาที่หลบภัยใกล้พ่อ</p>
+    <div class="warn">ถ้าได้ยินไซเรนตอนนี้ ไปที่หลบภัยที่รู้จักทันที ไม่ต้องรอดูมือถือ</div>
+    <button id="modalGps" class="blue full">เปิดตำแหน่งปัจจุบัน</button>
+    <button id="modalSkip" class="full">ดูแผนที่ก่อน</button>
+  </div>
+</div>
+
+<div id="drill" hidden>
+  <div><b>ซ้อมเท่านั้น ไม่ใช่ของจริง</b><br><span id="drillText">เข้าที่หลบภัยให้ทันเวลา</span></div>
+  <div id="count"></div>
+  <button id="drillStop">หยุด</button>
+</div>
+<div id="toast" class="glass" role="status" hidden></div>
+
+<script src="leaflet.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
