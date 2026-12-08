@@ -1,36 +1,35 @@
-// Offline support: serve the saved copy first, refresh it in the background.
-const CACHE = "dad-shelter-map-v1";
-const FILES = ["./", "index.html", "data.js", "app.js", "leaflet.js", "leaflet.css", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE_NAME = 'shelter-map-auto';
+const ASSETS = [
+  './',
+  './index.html',
+  './app.js',
+  './data.js',
+  './leaflet.js',
+  './leaflet.css',
+  './manifest.webmanifest'
+];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+// ติดตั้งและเปิดใช้งานทันทีไม่ต้องรอปิดแอปเก่า
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
   );
 });
 
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const saved = await cache.match(e.request, { ignoreSearch: true });
-      const fresh = fetch(e.request)
-        .then((res) => {
-          if (res.ok) cache.put(e.request, res.clone());
-          return res;
-        })
-        .catch(() => saved);
-      if (saved) {
-        e.waitUntil(fresh);
-        return saved;
-      }
-      return fresh;
-    })
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+// ดึงข้อมูลใหม่จากเน็ตก่อนเสมอ (Network-First) ถ้าไม่มีเน็ตค่อยใช้ของในเครื่อง
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    fetch(event.request)
+      .then((response) => {
+        const resClone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, resClone));
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
