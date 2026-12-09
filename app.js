@@ -5,7 +5,9 @@
   var TYPES = ["ที่หลบภัยสาธารณะ", "พื้นที่ป้องกัน (อาจเป็นตู้คอนกรีต)", "สถานีรถไฟใต้ดิน", "อาจไม่เปิดให้คนทั่วไป"];
   var RESTRICTED = 3;
   var MAX_ERR = 200;   // metres of GPS error beyond which distances would mislead
-  var NEAR = 1000;     // never auto-route to anything farther than this
+  var NEAR = 1000;     // never auto-route to a public shelter farther than this
+  var MINE_MAX = 3000; // a point the user saved is trusted farther out, but not beyond walking range
+  var STALE = 15000, EXPIRE = 120000; // ms without a fresh fix: show that the position is old, then stop using it
   var CITIES = [["เยรูซาเลม", 31.778, 35.22], ["เทลอาวีฟ", 32.0853, 34.7818], ["ไฮฟา", 32.8, 34.99], ["เบียร์เชวา", 31.252, 34.791],
     ["อัชเคลอน", 31.669, 34.574], ["อัชโดด", 31.801, 34.65], ["สเดโรต", 31.525, 34.596], ["เนทันยา", 32.329, 34.857],
     ["นาฮารียา", 33.006, 35.095], ["อาฟูลา", 32.607, 35.29], ["เอลัต", 29.556, 34.952]];
@@ -16,6 +18,7 @@
   var picked = null;   // target chosen by hand; null means "nearest"
   var target = null, route = null, routeSeq = 0, lastRequest = 0;
   var memory = {};
+  var geoProblem = "", routeFailedAt = 0, polling = false, lastPoll = 0, lastLevel = 0, framedFor = "", centred = false;
 
   /* ---------- storage ---------- */
   function read(key) {
@@ -42,7 +45,17 @@
   function fmt(m) { return m < 1000 ? Math.round(m) + " ม." : (m / 1000).toFixed(1) + " กม."; }
   function walk(m) { var s = m / 1.3; return s < 60 ? "เดิน ~" + Math.max(5, Math.round(s / 5) * 5) + " วิ" : "เดิน ~" + Math.round(s / 60) + " นาที"; }
   function inIsrael(p) { return p.lat > 29.4 && p.lat < 33.4 && p.lng > 34.2 && p.lng < 35.95; }
-  function usable() { return !!here && inIsrael(here) && here.acc <= MAX_ERR; }
+  function age() { return here ? Date.now() - here.t : 0; }
+  function level() { return !here ? 0 : age() > EXPIRE ? 2 : age() > STALE ? 1 : 0; } // 0 fresh, 1 old, 2 too old to use
+  function usable() { return !!here && inIsrael(here) && here.acc <= MAX_ERR && age() <= EXPIRE; }
+  function ageText(ms) { var s = Math.round(ms / 1000); return s < 60 ? s + " วิ" : Math.round(s / 60) + " นาที"; }
+  var POINTS = ["เหนือ", "ตะวันออกเฉียงเหนือ", "ตะวันออก", "ตะวันออกเฉียงใต้", "ใต้", "ตะวันตกเฉียงใต้", "ตะวันตก", "ตะวันตกเฉียงเหนือ"];
+  function compass(deg) { return "ทิศ" + POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8]; }
+  function bearing(a, b, c, d) {
+    var r = Math.PI / 180, dl = (d - b) * r;
+    var y = Math.sin(dl) * Math.cos(c * r), x = Math.cos(a * r) * Math.sin(c * r) - Math.sin(a * r) * Math.cos(c * r) * Math.cos(dl);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
   function fromRow(s) {
     var name = /^\d+$/.test(s[3]) ? "หมายเลข " + s[3] : s[3] || TYPES[s[2]];
     return { id: s[0] + "," + s[1], lat: s[0], lng: s[1], type: s[2], name: name, addr: [s[4], s[5]].filter(Boolean).join(", "), mine: false };
@@ -69,9 +82,16 @@
       var m = dist(here.lat, here.lng, p.lat, p.lng);
       if (m < bestM) { best = fromMine(p); bestM = m; }
     });
+    if (bestM > MINE_MAX) { best = null; bestM = Infinity; }
     var pub = closest(here.lat, here.lng, 1, true)[0];
-    if (pub && pub.m < bestM) { best = fromRow(pub.row); bestM = pub.m; }
-    return bestM <= NEAR ? best : null;
+    if (pub && pub.m <= NEAR && pub.m < bestM) { best = fromRow(pub.row); bestM = pub.m; }
+    return best;
+  }
+  function nearestMineDist() {
+    if (!usable()) return null;
+    var best = null;
+    mine().forEach(function (p) { var m = dist(here.lat, here.lng, p.lat, p.lng); if (best === null || m < best) best = m; });
+    return best;
   }
 
   /* ---------- map ---------- */
@@ -110,7 +130,7 @@
     meLayer.clearLayers();
     if (!here) return;
     L.circle([here.lat, here.lng], { radius: here.acc, weight: 1, color: "#2563eb", fillOpacity: 0.08, interactive: false }).addTo(meLayer);
-    L.marker([here.lat, here.lng], { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [22, 22] }), interactive: false, zIndexOffset: 2000 }).addTo(meLayer);
+    L.marker([here.lat, here.lng], { icon: L.divIcon({ className: "", html: '<div class="me' + (level() ? " stale" : "") + '"></div>', iconSize: [22, 22] }), interactive: false, zIndexOffset: 2000 }).addTo(meLayer);
   }
   // keep the user in the part of the map that the header and card do not cover
   function centreOn(lat, lng, zoom) {
@@ -145,6 +165,8 @@
     var message = "";
     if (here && !inIsrael(here)) message = "ตำแหน่งอยู่นอกอิสราเอล ถ้าพ่ออยู่ในอิสราเอล แปลว่า GPS ถูกรบกวน ให้ไปที่หลบภัยที่รู้จัก";
     else if (here && here.acc > MAX_ERR) message = "ตำแหน่งไม่แม่น (คลาดเคลื่อน " + fmt(here.acc) + ") ใช้คำนวณไม่ได้ เปิด \"ตำแหน่งที่แน่นอน\" ในการตั้งค่า";
+    else if (here && age() > EXPIRE) message = "ไม่ได้ตำแหน่งใหม่มา " + ageText(age()) + " ระยะที่เคยแสดงใช้ไม่ได้แล้ว กดป้าย GPS ด้านบนเพื่อหาใหม่ ถ้าไซเรนดัง ไปที่หลบภัยที่รู้จักก่อน";
+    else if (!here && geoProblem) message = geoProblem;
 
     if (target) {
       badges([[picked ? "ที่เลือกไว้" : "ใกล้สุดในข้อมูล (วัดเส้นตรง)", true], [typeName(target), false]]);
@@ -153,9 +175,13 @@
       if (ready) {
         var straight = dist(here.lat, here.lng, target.lat, target.lng);
         var metres = route ? Math.max(route.distance, straight) : straight;
+        var old = level() === 1;
+        $("cDistBox").classList.toggle("old", old);
         $("cDist").textContent = fmt(metres);
         $("cWalk").textContent = walk(metres) + (route ? " ตามถนน" : " เส้นตรง");
-        if (!message) message = (metres > 100 ? "ค่อนข้างไกล " : "") + "ถ้าไซเรนดังอยู่ ไปเฉพาะที่ที่ถึงทันเวลาเท่านั้น";
+        $("cDir").textContent = "ไป" + compass(bearing(here.lat, here.lng, target.lat, target.lng));
+        if (!message) message = old ? "ตำแหน่งเก่า (อายุ " + ageText(age()) + ") ระยะอาจไม่ตรง กำลังหาใหม่ ถ้าไซเรนดัง ไปที่ที่รู้จักก่อน"
+          : (metres > 100 ? "ค่อนข้างไกล " : "") + "ถ้าไซเรนดังอยู่ ไปเฉพาะที่ที่ถึงทันเวลาเท่านั้น";
       }
       $("gmaps").href = "https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=" + target.lat + "," + target.lng;
       $("waze").href = "https://waze.com/ul?ll=" + target.lat + "," + target.lng + "&navigate=yes";
@@ -167,7 +193,8 @@
       if (ready) {
         badges([["ไม่พบในข้อมูล", false]]);
         $("cName").textContent = "ไม่มีข้อมูลที่หลบภัยภายใน 1 กม.";
-        message = "อย่าออกไปหาตอนไซเรนดัง ทำตามคู่มือในเมนู ☰ และถามนายจ้างว่าที่หลบภัยอยู่ไหน";
+        var saved = nearestMineDist();
+        message = "อย่าออกไปหาตอนไซเรนดัง ทำตามคู่มือในเมนู ☰ และถามนายจ้างว่าที่หลบภัยอยู่ไหน" + (saved != null ? " (จุดที่บันทึกไว้ใกล้สุดห่าง " + fmt(saved) + " ไกลเกินเดินไป)" : "");
       } else {
         badges([]);
         $("cName").textContent = noWatch ? "เปิดตำแหน่งเพื่อหาที่หลบภัยใกล้พ่อ" : here ? "ยังคำนวณไม่ได้" : "กำลังหาตำแหน่ง...";
@@ -175,14 +202,15 @@
     }
     warn(message);
     drawGpsPill();
+    syncCardH();
   }
   function drawGpsPill() {
     var title = "รอสัญญาณ GPS", sub = "แตะเพื่อเปิดตำแหน่ง", colour = "#fbbf24";
     if (here) {
-      var good = usable();
-      title = good ? "GPS ใช้งานได้" : "GPS ใช้ไม่ได้";
-      sub = "คลาดเคลื่อน ~" + fmt(here.acc);
-      colour = good ? "#10b981" : "#ef4444";
+      var good = usable(), lv = level();
+      title = !good ? "GPS ใช้ไม่ได้" : lv === 1 ? "ตำแหน่งเก่า" : "GPS ใช้งานได้";
+      sub = lv ? "ตำแหน่งอายุ " + ageText(age()) : "คลาดเคลื่อน ~" + fmt(here.acc);
+      colour = !good ? "#ef4444" : lv === 1 ? "#fbbf24" : "#10b981";
     } else if (watch !== null) sub = "กำลังค้นหา...";
     $("gpsTitle").textContent = title; $("gpsSub").textContent = sub; $("gpsDot").style.background = colour;
   }
@@ -194,7 +222,7 @@
     var road = step.name ? " (" + step.name + ")" : "";
     var far = step.distance ? " " + fmt(step.distance) : "";
     if (m.type === "arrive") return "ถึงจุดหมาย";
-    if (m.type === "depart") return "เริ่มเดิน" + road + far;
+    if (m.type === "depart") return "เริ่มเดิน" + (typeof m.bearing_after === "number" ? "ไป" + compass(m.bearing_after) : "") + road + far;
     return (MOVES[m.modifier] || "เดินต่อ") + road + far;
   }
   function straightLine(note) {
@@ -209,7 +237,7 @@
     $("steps").textContent = ""; $("steps").hidden = true; $("stepsBtn").hidden = true;
   }
   function requestRoute() {
-    clearRoute();
+    clearRoute(); routeFailedAt = 0;
     if (!usable() || !target) return;
     if (dist(here.lat, here.lng, target.lat, target.lng) > 3000) { straightLine("ไกลเกินจะเดิน: เส้นประคือแนวตรง"); return; }
     if (navigator.onLine === false) { straightLine("ไม่มีเน็ต: เส้นประคือแนวตรง ไม่ใช่ถนน"); drawCard(); return; }
@@ -219,29 +247,39 @@
     setTimeout(function () {
       if (seq !== routeSeq) return;
       lastRequest = Date.now();
-      var abort = new AbortController();
-      var timer = setTimeout(function () { abort.abort(); }, 8000);
-      fetch(ROUTER + from.lng + "," + from.lat + ";" + to.lng + "," + to.lat + "?overview=full&geometries=geojson&steps=true", { signal: abort.signal })
+      var abort = window.AbortController ? new AbortController() : null;
+      var settled = false, timer;
+      function fail() {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        if (seq !== routeSeq) return;
+        routeFailedAt = Date.now();
+        straightLine("หาเส้นทางไม่ได้: เส้นประคือแนวตรง ไม่ใช่ถนน");
+      }
+      function ok(json) {
+        if (settled) return;
+        var found, line, steps;
+        try {
+          found = json.routes[0];
+          line = found.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+          steps = found.legs[0].steps.map(stepText);
+        } catch (e) { return fail(); }
+        settled = true; clearTimeout(timer);
+        if (seq !== routeSeq) return;
+        route = { distance: found.distance, from: from };
+        routeLayer.clearLayers();
+        L.polyline(line, { color: "#fff", weight: 9 }).addTo(routeLayer);
+        L.polyline(line, { color: "#2563eb", weight: 5 }).addTo(routeLayer);
+        steps.forEach(function (s) { $("steps").appendChild(el("li", null, s)); });
+        $("stepsBtn").hidden = !steps.length;
+        $("routeText").textContent = steps[0] || "เดินตามเส้นสีน้ำเงิน";
+        drawCard();
+      }
+      timer = setTimeout(function () { if (abort) abort.abort(); fail(); }, 8000);
+      fetch(ROUTER + from.lng + "," + from.lat + ";" + to.lng + "," + to.lat + "?overview=full&geometries=geojson&steps=true", abort ? { signal: abort.signal } : undefined)
         .then(function (r) { if (!r.ok) throw new Error("route " + r.status); return r.json(); })
-        .then(function (json) {
-          if (seq !== routeSeq) return;
-          var found = json.routes[0];
-          route = { distance: found.distance, from: from };
-          var line = found.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-          routeLayer.clearLayers();
-          L.polyline(line, { color: "#fff", weight: 9 }).addTo(routeLayer);
-          L.polyline(line, { color: "#2563eb", weight: 5 }).addTo(routeLayer);
-          var steps = found.legs[0].steps.map(stepText);
-          steps.forEach(function (s) { $("steps").appendChild(el("li", null, s)); });
-          $("stepsBtn").hidden = !steps.length;
-          $("routeText").textContent = steps[0] || "เดินตามเส้นสีน้ำเงิน";
-          drawCard();
-        })
-        .catch(function () {
-          if (seq !== routeSeq) return;
-          straightLine("หาเส้นทางไม่ได้: เส้นประคือแนวตรง ไม่ใช่ถนน");
-        })
-        .finally(function () { clearTimeout(timer); });
+        .then(ok)
+        .catch(fail);
     }, wait);
   }
 
@@ -253,15 +291,25 @@
     target = next;
     var key = usable() && target ? target.id : "";
     var moved = route && here && dist(route.from.lat, route.from.lng, here.lat, here.lng) > 30;
-    if (force || key !== routedFor || moved) { routedFor = key; requestRoute(); }
+    var retry = !route && key && key === routedFor && routeFailedAt && Date.now() - routeFailedAt > 15000;
+    if (force || key !== routedFor || moved || retry) { routedFor = key; requestRoute(); }
     else if (!route && key) straightLine($("routeText").textContent);
     drawCard();
     if (changed || force) drawPins();
   }
+  // show both the user and the shelter, clear of the header and the bottom card
+  function frame(t) {
+    map.fitBounds([[here.lat, here.lng], [t.lat, t.lng]], { paddingTopLeft: [40, 130], paddingBottomRight: [60, $("card").offsetHeight + 40], maxZoom: 17 });
+  }
+  // is the point inside the part of the screen that the header and the bottom card do not cover?
+  function shown(p) {
+    var pt = map.latLngToContainerPoint([p.lat, p.lng]), size = map.getSize();
+    return pt.x > 15 && pt.x < size.x - 15 && pt.y > 125 && pt.y < size.y - $("card").offsetHeight - 15;
+  }
   function choose(t) {
     picked = t; follow = false;
     update(true);
-    if (usable()) map.fitBounds([[here.lat, here.lng], [t.lat, t.lng]], { paddingTopLeft: [40, 130], paddingBottomRight: [60, $("card").offsetHeight + 40], maxZoom: 17 });
+    if (usable()) frame(t);
     else map.setView([t.lat, t.lng], 16);
   }
 
@@ -272,19 +320,31 @@
   }
   function stopWatch() { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } }
   function onPosition(p) {
-    var n = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    var now = Date.now();
+    var n = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: now };
+    geoProblem = "";
     $("modal").hidden = true;
-    // ignore jitter so the card does not jump under the finger
-    if (here && dist(here.lat, here.lng, n.lat, n.lng) < 8 && Math.abs(here.acc - n.acc) < 30 && (n.acc <= MAX_ERR) === (here.acc <= MAX_ERR)) return;
-    var first = !here;
-    here = n; drawMe(); update(false);
+    // ignore jitter so the card does not jump under the finger, but note that the position is fresh
+    if (here && dist(here.lat, here.lng, n.lat, n.lng) < 8 && Math.abs(here.acc - n.acc) < 30 && (n.acc <= MAX_ERR) === (here.acc <= MAX_ERR)) {
+      var was = level();
+      here.t = now; lastLevel = 0;
+      if (was) { drawMe(); update(false); }
+      return;
+    }
+    here = n; lastLevel = 0; drawMe(); update(false);
     if ($("drawer").classList.contains("open")) { drawList(); drawMine(); }
-    if (follow && !picked && inIsrael(here)) centreOn(here.lat, here.lng, first ? 17 : map.getZoom());
+    if (follow && !picked && inIsrael(here)) {
+      var key = usable() && target ? target.id : "";
+      if (key && key !== framedFor) { framedFor = key; centred = true; frame(target); }
+      else if (key) { if (!shown(here) || !shown(target)) frame(target); }   // keep both the user and the shelter in view
+      else { centreOn(here.lat, here.lng, centred ? map.getZoom() : 17); centred = true; }
+    }
   }
   function startGps() {
     if (!navigator.geolocation) { toast("เครื่องนี้หาตำแหน่งไม่ได้"); return; }
     stopWatch();
-    here = null; follow = true; clearRoute(); routedFor = ""; drawMe();
+    follow = true; centred = false; framedFor = ""; geoProblem = "";
+    clearRoute(); routedFor = "";
     watchPosition();
     update(false);
   }
@@ -292,19 +352,38 @@
     watch = navigator.geolocation.watchPosition(onPosition, function (e) {
       if (!here) {
         if (e.code !== 3) stopWatch();
-        $("modalText").textContent = geoError(e);
-        toast(geoError(e)); update(false);
+        geoProblem = geoError(e);
+        $("modalText").textContent = geoProblem;
+        toast(geoProblem); update(false);
       } else if (e.code !== 3) toast("หาตำแหน่งใหม่ไม่ได้ ระยะที่แสดงอาจเก่าแล้ว");
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
   }
-  // never show an old position after the page was in the background
+  // The last position is kept while the page is in the background (switching to the alert app and back must not
+  // blank the card), but its age is shown, it is greyed out when old, and it expires after EXPIRE.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
-      picked = null;
-      if (watch !== null) { resumeLater = true; stopWatch(); here = null; }
-      clearRoute(); routedFor = ""; drawMe(); update(true); drawList(); drawMine();
-    } else if (resumeLater) { resumeLater = false; var keep = follow; startGps(); follow = keep; }
+      if (watch !== null) { resumeLater = true; stopWatch(); }
+    } else {
+      if (resumeLater) { resumeLater = false; watchPosition(); }
+      lastLevel = -1; tick();
+    }
   });
+  // a stationary phone may report nothing for a while: ask once for a fresh fix before calling the position old
+  function pollOnce() {
+    if (!navigator.geolocation || polling || Date.now() - lastPoll < 15000) return;
+    polling = true; lastPoll = Date.now();
+    navigator.geolocation.getCurrentPosition(function (p) { polling = false; onPosition(p); }, function () { polling = false; }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  }
+  function tick() {
+    if (document.hidden) return;
+    if (routeFailedAt) update(false);
+    if (!here) return;
+    var lv = level();
+    if (lv !== lastLevel) { lastLevel = lv; drawMe(); update(false); }
+    else if (lv) drawCard();
+    if (lv) pollOnce();
+  }
+  setInterval(tick, 3000);
   window.addEventListener("online", function () { update(true); });
   window.addEventListener("offline", function () { update(true); });
 
@@ -475,7 +554,9 @@
   CITIES.forEach(function (c, i) { $("city").appendChild(new Option(c[0], i)); });
   $("dataCount").textContent = "มีข้อมูล " + data.length.toLocaleString("th-TH") + " จุด";
   if (/ Line\//i.test(navigator.userAgent)) $("modalText").textContent = "กำลังเปิดในแอป LINE ให้กดเมนู แล้วเลือก \"เปิดในเบราว์เซอร์\"";
-  new ResizeObserver(function () { document.documentElement.style.setProperty("--card-h", $("card").offsetHeight + "px"); }).observe($("card"));
+  function syncCardH() { document.documentElement.style.setProperty("--card-h", $("card").offsetHeight + "px"); }
+  if (window.ResizeObserver) new ResizeObserver(syncCardH).observe($("card"));
+  else window.addEventListener("resize", syncCardH);
   drawBag(); drawCard(); drawPins();
   if (navigator.permissions && navigator.geolocation) {
     navigator.permissions.query({ name: "geolocation" }).then(function (state) {

@@ -15,7 +15,7 @@
 :root{--bg:#060a14;--panel:rgba(11,17,32,.96);--solid:#0b1120;--line:#334155;--ink:#fff;--soft:#a8b5c8;--green:#10b981;--green-d:#047857;--blue:#2563eb;--red:#dc2626;--amber:#fbbf24;--card-h:180px;--top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans Thai",Thonburi,system-ui,sans-serif;font-size:16px;line-height:1.45}
-#map{position:fixed;inset:0;background:#1e293b}
+#map{position:fixed;top:0;left:0;right:0;bottom:0;inset:0;background:#1e293b}
 button,input,select{font:inherit;color:inherit}
 button,.btn{cursor:pointer;border:1px solid var(--line);background:#1e293b;border-radius:14px;padding:10px 12px;font-weight:700;color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:44px}
 button:active,.btn:active{transform:scale(.97)}
@@ -53,6 +53,9 @@ header>*{pointer-events:auto}
 .distBox{flex:none;text-align:right;background:var(--bg);border:1px solid #1e293b;border-radius:16px;padding:6px 12px}
 #cDist{font-size:24px;font-weight:800;color:#34d399;line-height:1.2}
 #cWalk{font-size:12px;color:var(--soft)}
+#cDir{font-size:13px;font-weight:800;color:#e2e8f0}
+.distBox.old{opacity:.6}
+.me.stale{opacity:.5;filter:grayscale(1)}
 .routeBar{background:var(--bg);border:1px solid #1e293b;border-radius:14px;padding:8px 10px;margin-top:8px;font-size:14px}
 .routeBar button{min-height:32px;padding:2px 10px;font-size:13px;margin-top:6px}
 #steps{margin:8px 0 0;padding-left:22px;max-height:120px;overflow-y:auto}
@@ -60,7 +63,7 @@ header>*{pointer-events:auto}
 .three>*{font-size:13px;padding:6px}
 .disabled{opacity:.4;pointer-events:none}
 
-#backdrop{position:fixed;inset:0;z-index:1200;background:rgba(2,6,23,.65)}
+#backdrop{position:fixed;top:0;left:0;right:0;bottom:0;inset:0;z-index:1200;background:rgba(2,6,23,.65)}
 #drawer{position:fixed;top:0;bottom:0;left:0;z-index:1300;width:92vw;max-width:440px;background:var(--solid);border-right:1px solid #1e293b;display:flex;flex-direction:column;transform:translateX(-105%);visibility:hidden;transition:transform .25s,visibility .25s}
 #drawer.open{transform:none;visibility:visible}
 .drawerHead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(12px + var(--top)) 14px 12px;background:var(--bg)}
@@ -85,7 +88,7 @@ label{display:block;margin-bottom:8px}
 .check input{width:22px;height:22px;flex:none}
 #bar{height:8px;border-radius:99px;background:var(--green);width:0}
 
-#modal{position:fixed;inset:0;z-index:1400;background:rgba(2,6,23,.75);display:flex;align-items:center;justify-content:center;padding:16px}
+#modal{position:fixed;top:0;left:0;right:0;bottom:0;inset:0;z-index:1400;background:rgba(2,6,23,.75);display:flex;align-items:center;justify-content:center;padding:16px}
 #modal>div{width:100%;max-width:420px;border-radius:22px;padding:18px}
 #modal h3{margin:0 0 8px}
 #drill{position:fixed;top:0;left:0;right:0;z-index:1500;padding:calc(10px + var(--top)) 12px 10px;background:var(--red);display:flex;justify-content:space-between;align-items:center;gap:10px;animation:flash 1s infinite}
@@ -135,7 +138,7 @@ label{display:block;margin-bottom:8px}
       <h2 id="cName"></h2>
       <div id="cAddr" class="soft he"></div>
     </div>
-    <div class="distBox" id="cDistBox" hidden><div id="cDist"></div><div id="cWalk"></div></div>
+    <div class="distBox" id="cDistBox" hidden><div id="cDist"></div><div id="cWalk"></div><div id="cDir"></div></div>
   </div>
   <div id="cWarn" class="warn" hidden></div>
   <button id="cEnable" class="blue full">เปิดตำแหน่งปัจจุบัน</button>
