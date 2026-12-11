@@ -1,12 +1,13 @@
 // ที่หลบภัยของพ่อ - service worker
 // เป้าหมายเดิมคงไว้: ถ้ามีเน็ตดี จะได้ไฟล์ใหม่ล่าสุดเสมอ (network-first)
 // ที่เพิ่ม: รอเน็ตไม่เกิน 3 วินาที, ไม่เก็บคำตอบที่เสีย, ไม่ยุ่งกับแผนที่/เส้นทางของเว็บอื่น
-const CACHE = 'shelter-map-v2';
+const CACHE = 'shelter-map-v3';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './data.js',
+  './places.js',
   './leaflet.js',
   './leaflet.css',
   './manifest.webmanifest',

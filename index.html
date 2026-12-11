@@ -68,7 +68,7 @@ header>*{pointer-events:auto}
 #drawer.open{transform:none;visibility:visible}
 .drawerHead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(12px + var(--top)) 14px 12px;background:var(--bg)}
 .drawerHead h2{margin:0;font-size:18px}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;background:var(--bg);border-bottom:1px solid #1e293b}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px;background:var(--bg);border-bottom:1px solid #1e293b}
 .tabs button{padding:6px 2px;font-size:13px;border:0;background:transparent;flex-direction:column;gap:0}
 .tabs button[aria-selected="true"]{background:var(--green);color:#052e1f}
 .panel{flex:1;overflow-y:auto;padding:14px 14px calc(24px + env(safe-area-inset-bottom,0px))}
@@ -80,6 +80,19 @@ label{display:block;margin-bottom:8px}
 .item{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .item>div{min-width:0}
 .item b{overflow-wrap:anywhere}
+.poi{width:30px;height:30px;border-radius:99px;background:#0f172a;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
+.poi.consulate{border-color:#34d399}
+.poi.airport{border-color:#60a5fa}
+.poi.hospital{border-color:#f87171}
+.poi.license{border-color:#fbbf24}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{flex:1 1 auto;padding:8px 10px;font-size:13px;min-height:40px}
+.chips button[aria-pressed="true"]{background:var(--green);color:#052e1f;border-color:var(--green)}
+.placeNote{font-size:12px;color:var(--soft);margin:0 0 10px}
+.popup{font-size:13px;line-height:1.45;max-width:240px}
+.popup b{display:block;margin-bottom:2px}
+.popup .addr{color:#475569;margin-bottom:6px}
+.popup a{display:inline-block;margin-right:8px;color:#2563eb;font-weight:700}
 .full{width:100%;margin-top:8px}
 .panel ol,.panel ul{margin:6px 0;padding-left:20px}
 .panel li{margin-bottom:6px}
@@ -165,6 +178,8 @@ label{display:block;margin-bottom:8px}
     <button role="tab" data-tab="drill" aria-selected="false"><span>🚨</span>ซ้อมไซเรน</button>
     <button role="tab" data-tab="add" aria-selected="false"><span>➕</span>เพิ่มพิกัด</button>
     <button role="tab" data-tab="guide" aria-selected="false"><span>📖</span>คู่มือ/โทร</button>
+    <button role="tab" data-tab="consulate" aria-selected="false"><span>🇹🇭</span>สถานทูตไทย</button>
+    <button role="tab" data-tab="places" aria-selected="false"><span>📍</span>สถานที่</button>
   </div>
 
   <div class="panel" id="tab-list">
@@ -254,6 +269,38 @@ label{display:block;margin-bottom:8px}
       ข้อมูล: Shelter Now (MIT), © ผู้ร่วมสร้าง OpenStreetMap (ODbL), ข้อมูลเปิดของเทศบาลและองค์กรในอิสราเอล จัดทำ 10 ธ.ค. 2569<br>
       เส้นทาง: routing.openstreetmap.de (FOSSGIS) · <a style="color:#93c5fd" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">แจ้งแก้แผนที่</a></p>
   </div>
+  <div class="panel" id="tab-consulate" hidden>
+    <div class="box">
+      <h3>สถานเอกอัครราชทูตไทย ณ กรุงเทลอาวีฟ</h3>
+      <p class="soft">Ackerstein Tower A ชั้น 11<br>11 Hamenofim St, Herzliya Pituach 4672562</p>
+      <a class="btn blue full" href="tel:+97299594362">โทร +972 9-9594362</a>
+      <a class="btn full" href="tel:+97299548412">โทร +972 9-9548412</a>
+      <a class="btn full" style="border-color:#f59e0b;color:#fbbf24" href="tel:+972546368150">ฉุกเฉิน 054-636-8150</a>
+      <button id="showConsulate" class="green full">แสดงบนแผนที่</button>
+      <p class="soft">เวลา: จ.-พฤ. 09:00-12:00 และ 13:00-17:00 · ศ. 09:00-13:30<br>
+        ที่มา: <a style="color:#93c5fd" href="https://telaviv.thaiembassy.org" target="_blank" rel="noopener">telaviv.thaiembassy.org</a> (ตรวจกับเว็บสถานทูต 11 ธ.ค. 2569)<br>
+        ควรโทรนัดก่อนเดินทางทุกครั้ง</p>
+    </div>
+    <div class="box">
+      <h3>เอกสารที่มักใช้</h3>
+      <p class="soft">พาสปอร์ต · สำเนา · รูปถ่าย · หลักฐานที่อยู่/งาน — ตรวจรายการล่าสุดจากเว็บสถานทูตหรือโทรสอบถามก่อนไป</p>
+    </div>
+  </div>
+
+  <div class="panel" id="tab-places" hidden>
+    <div class="box">
+      <div class="chips" id="placeCats">
+        <button data-place="airport" aria-pressed="true">✈️ สนามบิน</button>
+        <button data-place="hospital" aria-pressed="false">🏥 โรงพยาบาล</button>
+        <button data-place="license" aria-pressed="false">🚗 ใบขับขี่</button>
+      </div>
+      <p class="placeNote">ข้อมูลจากแหล่งทางการและ OpenStreetMap รวบรวม 9 ธ.ค. 2569 · ระยะที่แสดงวัดเส้นตรง<br>
+        พิกัดเป็นจุดอ้างอิง ควรตรวจเส้นทาง/เวลาเปิดก่อนเดินทาง<br>
+        สำนักงานใบขับขี่ต้องจองคิวล่วงหน้าที่ <a style="color:#93c5fd" href="https://govisit.gov.il" target="_blank" rel="noopener">GoVisit</a> · สอบถาม *5678<br>
+        ฉุกเฉินทางการแพทย์ในอิสราเอล โทร 101</p>
+    </div>
+    <div id="placeList"></div>
+  </div>
 </aside>
 
 <div id="modal">
@@ -275,6 +322,7 @@ label{display:block;margin-bottom:8px}
 
 <script src="leaflet.js"></script>
 <script src="data.js"></script>
+<script src="places.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

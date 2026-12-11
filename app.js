@@ -132,6 +132,104 @@
     L.circle([here.lat, here.lng], { radius: here.acc, weight: 1, color: "#2563eb", fillOpacity: 0.08, interactive: false }).addTo(meLayer);
     L.marker([here.lat, here.lng], { icon: L.divIcon({ className: "", html: '<div class="me' + (level() ? " stale" : "") + '"></div>', iconSize: [22, 22] }), interactive: false, zIndexOffset: 2000 }).addTo(meLayer);
   }
+  /* ---------- places: consulate / airports / hospitals / licensing ---------- */
+  var places = window.PLACES || [], placesLayer = L.layerGroup(), currentPlaceCat = "airport";
+  var PLACE_CATS = {
+    consulate: { icon: "🇹🇭" },
+    airport: { icon: "✈️" },
+    hospital: { icon: "🏥" },
+    license: { icon: "🚗" }
+  };
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function placeQuery(p) { return encodeURIComponent(p.name + " " + p.addr + " " + p.city); }
+  function placePopup(p) {
+    var phone = (p.phone || "").replace(/[^\d+]/g, "");
+    return '<div class="popup"><b>' + esc(p.name) + "</b>" +
+      (p.en ? '<div class="soft" style="margin-bottom:4px">' + esc(p.en) + "</div>" : "") +
+      '<div class="addr">' + esc(p.addr) + "</div>" +
+      (p.hours ? "<div>" + esc(p.hours) + "</div>" : "") +
+      (p.phone ? '<div><a href="tel:' + phone + '">' + esc(p.phone) + "</a></div>" : "") +
+      (p.emergency ? '<div>ฉุกเฉิน: <a href="tel:' + String(p.emergency).replace(/[^0-9+]/g, "") + '">' + esc(p.emergency) + "</a></div>" : "") +
+      '<a href="https://www.google.com/maps/search/?api=1&query=' + placeQuery(p) + '" target="_blank" rel="noopener">Google Maps</a>' +
+      '<a href="https://waze.com/ul?q=' + placeQuery(p) + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+      (p.src ? '<div class="soft" style="margin-top:6px;font-size:11px">ที่มา: ' + esc(p.src) + "</div>" : "") +
+      "</div>";
+  }
+  function placeIcon(cat) {
+    return L.divIcon({
+      className: "",
+      html: '<div class="poi ' + cat + '">' + PLACE_CATS[cat].icon + "</div>",
+      iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -16]
+    });
+  }
+  function placeRows(cat) {
+    var list = places.filter(function (p) { return p.cat === cat; }).map(function (p) {
+      return { p: p, m: usable() ? dist(here.lat, here.lng, p.lat, p.lng) : null };
+    });
+    if (usable()) list.sort(function (a, b) { return a.m - b.m; });
+    return list;
+  }
+  function drawPlaceList(cat) {
+    var box = $("placeList");
+    if (!box) return;
+    box.textContent = "";
+    placeRows(cat).forEach(function (x) {
+      var p = x.p, row = el("div", "box item"), left = el("div"), right = el("div");
+      left.appendChild(el("b", null, p.name));
+      if (p.en) left.appendChild(el("div", "soft", p.en));
+      left.appendChild(el("div", "soft", p.addr));
+      if (p.hours) left.appendChild(el("div", "soft", p.hours));
+      if (x.m != null) { right.appendChild(el("div", null, fmt(x.m))); right.appendChild(el("div", "soft", "เส้นตรง")); }
+      var go = el("button", "blue", "แผนที่");
+      go.onclick = function () { showOnePlace(p); };
+      right.appendChild(go);
+      row.appendChild(left); row.appendChild(right);
+      box.appendChild(row);
+    });
+    if (!placeRows(cat).length) box.appendChild(el("div", "box soft", "ไม่พบข้อมูลในหมวดนี้"));
+  }
+  function showPlaces(cat, keepView) {
+    if (!PLACE_CATS[cat]) return;
+    if (cat !== "consulate") currentPlaceCat = cat;
+    placesLayer.clearLayers();
+    var pts = [];
+    places.filter(function (p) { return p.cat === cat; }).forEach(function (p) {
+      var marker = L.marker([p.lat, p.lng], { icon: placeIcon(cat), title: p.name, zIndexOffset: 500 });
+      marker.bindPopup(placePopup(p), { maxWidth: 260 });
+      marker._place = p;
+      marker.addTo(placesLayer);
+      pts.push([p.lat, p.lng]);
+    });
+    if (!map.hasLayer(placesLayer)) placesLayer.addTo(map);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-place]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-place") === cat));
+    });
+    if (!keepView) {
+      follow = false; // the user asked to look elsewhere: do not pull the map back on the next GPS fix
+      if (pts.length === 1) {
+        map.setView(pts[0], 15);
+        placesLayer.eachLayer(function (m) { m.openPopup(); });
+      }
+      else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 60], maxZoom: 12 });
+    }
+    drawPlaceList(cat);
+  }
+  function showOnePlace(p) {
+    showPlaces(p.cat, true);
+    follow = false;
+    map.setView([p.lat, p.lng], 16);
+    placesLayer.eachLayer(function (m) {
+      if (m._place === p) m.openPopup();
+    });
+    drawer(false);
+  }
+  function hidePlaces() {
+    if (map.hasLayer(placesLayer)) map.removeLayer(placesLayer);
+  }
   // keep the user in the part of the map that the header and card do not cover
   function centreOn(lat, lng, zoom) {
     var point = map.project([lat, lng], zoom).add([0, ($("card").offsetHeight - 120) / 2]);
@@ -516,14 +614,22 @@
   $("closeDrawer").onclick = $("backdrop").onclick = function () { drawer(false); };
   Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (b) {
     b.onclick = function () {
+      var name = b.getAttribute("data-tab");
       Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (o) {
         o.setAttribute("aria-selected", String(o === b));
         $("tab-" + o.getAttribute("data-tab")).hidden = o !== b;
       });
+      if (name === "places") showPlaces(currentPlaceCat);
+      else if (name === "consulate") showPlaces("consulate");
+      else hidePlaces();
     };
   });
   $("layerStreet").onclick = function () { setLayer(false); };
   $("layerSat").onclick = function () { setLayer(true); };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-place]"), function (b) {
+    b.onclick = function () { showPlaces(b.getAttribute("data-place")); };
+  });
+  $("showConsulate").onclick = function () { showPlaces("consulate"); drawer(false); };
   $("zoomIn").onclick = function () { map.zoomIn(); };
   $("zoomOut").onclick = function () { map.zoomOut(); };
   $("gpsPill").onclick = $("cEnable").onclick = $("modalGps").onclick = function () { $("modal").hidden = true; startGps(); };
