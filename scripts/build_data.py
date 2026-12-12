@@ -10,7 +10,8 @@ Usage:
 
   --current  data.js ตัวที่ใช้อยู่ ใช้เทียบ: ถ้าชุดแถวไม่เปลี่ยนจะไม่เขียนอะไร (exit 0, พิมพ์ UNCHANGED)
              และใช้เป็นฐานของด่านตรวจ (จำนวนแถวไม่ผิดปกติ, พิกัดไม่เลื่อนทั้งชุด)
-  --force    ข้ามเฉพาะด่านเทียบกับ data.js เดิม (ใช้หลังเจ้าของเว็บดูแล้วว่าการเปลี่ยนใหญ่นั้นถูกต้อง)
+  --force    ข้ามเฉพาะด่านเทียบกับ data.js เดิม (จำนวนแถว, พิกัดเลื่อน, สัดส่วนประเภท) ใช้หลังเจ้าของเว็บดูแล้วว่า
+             การเปลี่ยนใหญ่นั้นถูกต้อง ส่วนด่านสัมบูรณ์ (ช่วงจำนวนแถว, พิกัดนอกอิสราเอล, รูปแบบไฟล์) ใช้เสมอ
 Exit: 0 สำเร็จหรือไม่เปลี่ยน, 2 ข้อมูลไม่ผ่านด่านตรวจ (ไม่เขียนไฟล์)
 """
 import argparse, collections, json, math, os, re, statistics, sys
@@ -39,6 +40,7 @@ MIN_INPUT_ROWS = 5000            # upstream has ~7,600
 ABS_OUT_RANGE = (4000, 8000)     # when there is no current data.js to compare with
 MAX_COUNT_CHANGE = 0.15          # new row count vs current row count
 MAX_OUTSIDE_SHARE = 0.01         # rows outside Israel's box (same box as inIsrael() in app.js)
+MAX_KIND_SHIFT = 0.10            # share of any one kind (0/1/2/3) may move by at most 10 points
 MIN_STILL_THERE = 0.85           # share of current shelters that still have a new row within MATCH_M metres
 MATCH_M = 30
 BOX = (29.4, 33.4, 34.2, 35.95)  # lat min, lat max, lng min, lng max
@@ -179,13 +181,20 @@ def check_output(kept, current_rows, force):
     if outside:
         facts.append("dropped %d row(s) outside Israel's box" % outside)
     n = len(inside)
+    # absolute limits always apply (also with --force): yesterday's file is not a safe yardstick when it changes a little every day
+    if not ABS_OUT_RANGE[0] <= n <= ABS_OUT_RANGE[1]:
+        raise Reject("%d rows after filtering; expected %d-%d (edit ABS_OUT_RANGE in scripts/build_data.py if this is intended)" % ((n,) + ABS_OUT_RANGE))
+    kinds = collections.Counter(r[2] for r in inside)
+    facts.append("kinds (0 public, 1 fortified, 3 may be locked): " + ", ".join("%d=%d" % (k, kinds[k]) for k in sorted(kinds)))
+    facts.append("rows without name: %d, without address: %d" % (sum(1 for r in inside if not r[3]), sum(1 for r in inside if not r[4])))
     if current_rows is None:
-        if not ABS_OUT_RANGE[0] <= n <= ABS_OUT_RANGE[1]:
-            raise Reject("%d rows after filtering; expected %d-%d" % ((n,) + ABS_OUT_RANGE))
         return inside, facts
     old = len(current_rows)
     change = (n - old) / old
     facts.append("rows: %d -> %d (%+.1f%%)" % (old, n, change * 100))
+    old_kinds = collections.Counter(r[2] for r in current_rows)
+    facts.append("kinds before: " + ", ".join("%d=%d" % (k, old_kinds[k]) for k in sorted(old_kinds)))
+    worst = max(abs(kinds[k] / n - old_kinds[k] / old) for k in set(kinds) | set(old_kinds))
     # how many of today's shelters still exist (same spot, within MATCH_M metres)?
     grid = {}
     for r in inside:
@@ -201,6 +210,8 @@ def check_output(kept, current_rows, force):
             raise Reject("row count changed %+.1f%% (limit %.0f%%)" % (change * 100, MAX_COUNT_CHANGE * 100))
         if share < MIN_STILL_THERE:
             raise Reject("only %.1f%% of current shelters are still where they were (limit %.0f%%): coordinates moved?" % (share * 100, MIN_STILL_THERE * 100))
+        if worst > MAX_KIND_SHIFT:
+            raise Reject("the mix of shelter kinds shifted by %.0f points (limit %.0f): labels changed?" % (worst * 100, MAX_KIND_SHIFT * 100))
     return inside, facts
 
 
