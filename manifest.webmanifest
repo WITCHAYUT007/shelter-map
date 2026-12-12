@@ -1,6 +1,6 @@
 {
-  "name": "ที่หลบภัยของพ่อ",
-  "short_name": "ที่หลบภัย",
+  "name": "shelter",
+  "short_name": "shelter",
   "lang": "th",
   "start_url": "./",
   "display": "standalone",
