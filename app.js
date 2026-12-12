@@ -659,6 +659,13 @@
   $("city").appendChild(new Option("ใกล้ฉัน", ""));
   CITIES.forEach(function (c, i) { $("city").appendChild(new Option(c[0], i)); });
   $("dataCount").textContent = "มีข้อมูล " + data.length.toLocaleString("th-TH") + " จุด";
+  // วันที่ข้อมูลมาจาก data.js (สคริปต์ที่อัปเดตข้อมูลอัตโนมัติเขียนให้) ถ้าไม่มีหรือรูปแบบผิดจะคงข้อความเดิมใน index.html
+  (function () {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((window.SHELTERS_INFO && window.SHELTERS_INFO.built) || "");
+    var mo = m && +m[2], el = $("dataDate");
+    if (!m || !el || mo < 1 || mo > 12 || +m[3] < 1 || +m[3] > 31) return;
+    el.textContent = +m[3] + " " + ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."][mo - 1] + " " + (+m[1] + 543);
+  })();
   if (/ Line\//i.test(navigator.userAgent)) $("modalText").textContent = "กำลังเปิดในแอป LINE ให้กดเมนู แล้วเลือก \"เปิดในเบราว์เซอร์\"";
   function syncCardH() { document.documentElement.style.setProperty("--card-h", $("card").offsetHeight + "px"); }
   if (window.ResizeObserver) new ResizeObserver(syncCardH).observe($("card"));

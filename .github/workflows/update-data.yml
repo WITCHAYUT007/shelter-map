@@ -1,0 +1,39 @@
+name: Update shelter data
+
+# ทุกวันเช็กชุดข้อมูลต้นทาง (isaachorowitz/shelters) ถ้ามีการเปลี่ยนและผ่านด่านตรวจ จะ commit data.js ใหม่เข้า main
+# ถ้าข้อมูลผิดปกติ งานนี้จะ "ล้มเหลว" (GitHub ส่งอีเมลแจ้ง) และ data.js เดิมยังใช้ต่อ ไม่มีอะไรเปลี่ยน
+# กดรันเองได้ที่แท็บ Actions > Update shelter data > Run workflow
+on:
+  schedule:
+    - cron: "17 3 * * *"   # 03:17 UTC = 05:17-06:17 เวลาอิสราเอล
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "ยอมรับการเปลี่ยนที่ใหญ่ (ข้ามด่านจำนวนแถว/พิกัดเลื่อน) ติ๊กหลังจากอ่าน log แล้วเท่านั้น"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build data.js from upstream and commit if it changed
+        env:
+          FORCE: ${{ inputs.force }}
+          COMMIT: "true"
+        run: bash scripts/update-data.sh
+
+      - name: Push
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: git push origin "HEAD:${BRANCH}"
