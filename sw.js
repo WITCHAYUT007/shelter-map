@@ -2,6 +2,8 @@
 // เป้าหมายเดิมคงไว้: ถ้ามีเน็ตดี จะได้ไฟล์ใหม่ล่าสุดเสมอ (network-first)
 // ที่เพิ่ม: รอเน็ตไม่เกิน 3 วินาที, ไม่เก็บคำตอบที่เสีย, ไม่ยุ่งกับแผนที่/เส้นทางของเว็บอื่น
 const CACHE = 'shelter-map-v3';
+// GitHub Pages ให้ทุกโปรเจกต์ของบัญชีเดียวกันใช้โดเมนเดียวกัน จึงลบเฉพาะแคชรุ่นเก่าของเว็บนี้ (รวมชื่อเดิม dad-shelter-map-v1)
+const OWN_CACHE = /^(dad-)?shelter-map-/;
 const ASSETS = [
   './',
   './index.html',
@@ -27,7 +29,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && OWN_CACHE.test(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
